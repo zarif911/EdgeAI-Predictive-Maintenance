@@ -5,14 +5,14 @@ An end-to-end Edge AI framework for real-time motor health monitoring, fault det
 ---
 
 ## 1. What Problem Does This Solve?
-Unplanned machine downtime caused by mechanical failures (such as motor stalling, bearing wear, or load unbalance) leads to expensive operational disruptions in industrial and robotics applications. Traditional maintenance relies on periodic manual inspections or reactive repairs after a breakdown occurs.
+Unplanned machine downtime caused by mechanical failures (such as motor stalling, bearing wear, acoustic anomalies, or load unbalance) leads to expensive operational disruptions in industrial and robotics applications. Traditional maintenance relies on periodic manual inspections or reactive repairs after a breakdown occurs.
 
 This project delivers **Edge AI Predictive Maintenance** by performing anomaly detection directly on an embedded microcontroller (ESP32). Executing inference at the edge eliminates latency, reduces cloud bandwidth costs, operates reliably without an internet connection, and generates instant alerts before hardware damage occurs.
 
 ---
 
 ## 2. How Does the System Work?
-1. **Data Acquisition:** An MPU6050 accelerometer captures real-time 3-axis vibration and movement data from an operating stepper motor.
+1. **Data Acquisition:** An MPU6050 accelerometer and an INMP441 $I^2S$ digital microphone capture real-time 3-axis vibration, motion, and acoustic data from an operating stepper motor.
 2. **Feature Engineering & Training:** Sensor data is ingested via Python to train Support Vector Machine (SVM) models across normal, stalled, and unbalanced states.
 3. **C++ Code Export:** Trained SVM weights, support vectors, and scaling boundaries are exported into lightweight C++ header files (`model.h`, `scaler_config.h`).
 4. **On-Chip Inference:** The ESP32 MCU reads sensor values, scales inputs locally, and executes model inference directly on the chip.
@@ -21,20 +21,40 @@ This project delivers **Edge AI Predictive Maintenance** by performing anomaly d
 ---
 
 ## 3. Hardware Requirements
-* **Microcontroller:** ESP32 Development Board (or Arduino-compatible MCU).
-* **Motor:** Stepper Motor (e.g., NEMA 17).
-* **Motor Driver:** A4988, DRV8825, or equivalent.
+* **Microcontroller:** ESP32 Development Board (recommended for native $I^2S$ hardware peripheral support).
+* **Acoustic Sensor:** INMP441 $I^2S$ Omnidirectional MEMS Microphone Module.
 * **Vibration Sensor:** MPU6050 (3-axis Accelerometer & Gyroscope module).
+* **Motor & Driver:** Stepper Motor (e.g., NEMA 17) with A4988 or DRV8825 driver.
 * **Power Supply:** External DC power supply (e.g., 12V) matching motor driver requirements.
 * **Jumper Wires & Breadboard.**
 
 ### Pin Connections
-| MPU6050 Pin | ESP32 Pin | Function |
+
+#### 🎤 INMP441 Digital Microphone ($I^2S$ Bus)
+| INMP441 Pin | ESP32 Pin | Code Definition | Description |
+| :--- | :--- | :--- | :--- |
+| **VDD** | **3.3V** | — | Power (Do **NOT** connect to 5V) |
+| **GND** | **GND** | — | Ground |
+| **SCK** | **GPIO 5** | `#define I2S_SCK 5` | $I^2S$ Serial Clock |
+| **WS** | **GPIO 6** | `#define I2S_WS 6` | $I^2S$ Word Select (LRCK) |
+| **SD** | **GPIO 7** | `#define I2S_SD 7` | $I^2S$ Serial Data Out |
+| **L/R** | **GND** | — | Pull LOW for Left channel audio |
+
+#### 📐 MPU6050 Motion Sensor ($I^2C$ Bus)
+| MPU6050 Pin | ESP32 Pin | Code Definition | Description |
+| :--- | :--- | :--- | :--- |
+| **VCC** | **3.3V / 5V** | — | Power |
+| **GND** | **GND** | — | Ground |
+| **SDA** | **GPIO 8** | `#define I2C_SDA 8` | $I^2C$ Data |
+| **SCL** | **GPIO 9** | `#define I2C_SCL 9` | $I^2C$ Clock |
+
+#### ⚙️ Stepper Motor Driver
+| Driver Pin | ESP32 Pin | Description |
 | :--- | :--- | :--- |
-| **VCC** | 3.3V / 5V | Power |
-| **GND** | GND | Common Ground |
-| **SDA** | GPIO 21 | I2C Data |
-| **SCL** | GPIO 22 | I2C Clock |
+| **STEP** | **GPIO 18** | Pulse signal for rotation |
+| **DIR** | **GPIO 19** | Direction control |
+
+*Note: Common Ground (`GND`) must be shared across the ESP32, INMP441, MPU6050, and external motor power supply.*
 
 ---
 
@@ -48,8 +68,8 @@ This project delivers **Edge AI Predictive Maintenance** by performing anomaly d
 ---
 
 ## 5. ML Pipeline
-1. **Data Ingestion:** `collect_data.py` streams raw accelerometer samples via USB Serial into structured CSV files.
-2. **Data Preprocessing:** Standardisation using mean and variance scaling computed during training.
+1. **Data Ingestion:** `collect_data.py` streams raw accelerometer and acoustic samples via USB Serial into structured CSV files[cite: 1].
+2. **Data Preprocessing:** Standardization using mean and variance scaling computed during training[cite: 1].
 3. **Model Selection & Training:** `train_svm.py` and `train_svm_advanced.py` fit multi-class Support Vector Machine classifiers[cite: 1].
 4. **Embedded C++ Translation:** Model decision boundaries, intercepts, support vectors, and scaling rules are automatically converted into C header files (`model.h`, `scaler_config.h`)[cite: 1].
 
