@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Motor Health Live Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      margin: 0;
+      padding: 24px;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    h1 { font-size: 1.5rem; margin-bottom: 20px; color: #94a3b8; }
+    
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .card { background: #1e293b; padding: 20px; border-radius: 10px; border: 1px solid #334155; }
+    .card .label { font-size: 0.85rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; }
+    .card .value { font-size: 2rem; font-weight: bold; margin-top: 8px; }
+
+    .state-NORMAL { color: #22c55e; }
+    .state-UNBALANCED { color: #eab308; }
+    .state-STALLED { color: #ef4444; }
+    .state-UNKNOWN { color: #94a3b8; }
+
+    .chart-container { background: #1e293b; padding: 20px; border-radius: 10px; border: 1px solid #334155; height: 320px; margin-bottom: 24px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Multimodal Motor Health Monitor</h1>
+
+    <!-- KPI Metrics -->
+    <div class="grid">
+      <div class="card">
+        <div class="label">Motor State</div>
+        <div id="state" class="value state-UNKNOWN">OFFLINE</div>
+      </div>
+      <div class="card">
+        <div class="label">Class ID</div>
+        <div id="class_id" class="value">--</div>
+      </div>
+      <div class="card">
+        <div class="label">DSP Latency</div>
+        <div id="dsp_time" class="value">-- us</div>
+      </div>
+      <div class="card">
+        <div class="label">SVM Latency</div>
+        <div id="svm_time" class="value">-- us</div>
+      </div>
+    </div>
+
+    <!-- Real-time Chart -->
+    <div class="chart-container">
+      <canvas id="telemetryChart"></canvas>
+    </div>
+  </div>
+
+  <script>
+    const ctx = document.getElementById('telemetryChart').getContext('2d');
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [
+          { label: 'Acc Mag', borderColor: '#38bdf8', data: [], tension: 0.2 },
+          { label: 'Acc Peak', borderColor: '#f43f5e', data: [], tension: 0.2 },
+          { label: 'Audio Mean', borderColor: '#a855f7', data: [], tension: 0.2 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: { grid: { color: '#334155' }, ticks: { color: '#94a3b8' } },
+          y: { grid: { color: '#334155' }, ticks: { color: '#94a3b8' } }
+        },
+        plugins: { legend: { labels: { color: '#f8fafc' } } }
+      }
+    });
+
+    // WebSocket Setup
+    const ws = new WebSocket(`ws://${location.host}/ws`);
+    let sampleCounter = 0;
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data);
+
+      // Update Cards
+      const stateEl = document.getElementById('state');
+      stateEl.innerText = data.state || 'UNKNOWN';
+      stateEl.className = `value state-${data.state || 'UNKNOWN'}`;
+
+      document.getElementById('class_id').innerText = data.class_id ?? '--';
+      document.getElementById('dsp_time').innerText = (data.dsp_time ?? '--') + ' us';
+      document.getElementById('svm_time').innerText = (data.svm_time ?? '--') + ' us';
+
+      // Update Chart
+      sampleCounter++;
+      if (chart.data.labels.length > 30) {
+        chart.data.labels.shift();
+        chart.data.datasets.forEach(ds => ds.data.shift());
+      }
+
+      chart.data.labels.push(sampleCounter);
+      chart.data.datasets[0].data.push(data.acc_mag);
+      chart.data.datasets[1].data.push(data.acc_peak);
+      chart.data.datasets[2].data.push(data.aud_mean);
+      chart.update('none'); // Update smoothly without full animation
+    };
+  </script>
+</body>
+</html>
